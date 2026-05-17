@@ -14,6 +14,17 @@ public abstract class Utilizator {
         this.cnp = cnp;
     }
 
+    protected Utilizator(int id, String nume, String prenume, String cnp) {
+        this.id = id;
+        this.nume = nume;
+        this.prenume = prenume;
+        this.cnp = cnp;
+    }
+
+    public static void setIdGenerator(int nextId) {
+        idGenerator = nextId;
+    }
+
     public int getId() { return id; }
     public String getNume() { return nume; }
     public void setNume(String nume) { this.nume = nume; }
@@ -26,4 +37,5 @@ public abstract class Utilizator {
     public String toString() {
         return "[ID=" + id + "] " + nume + " " + prenume + " (CNP: " + cnp + ")";
     }
+
 }

@@ -15,6 +15,13 @@ public abstract class ContBancar {
         this.dataDeschiderii = LocalDate.now();
     }
 
+    protected ContBancar(String iban, double sold, String moneda, LocalDate dataDeschiderii) {
+        this.iban = iban;
+        this.sold = sold;
+        this.moneda = moneda;
+        this.dataDeschiderii = dataDeschiderii;
+    }
+
     public String getIban() { return iban; }
     public double getSold() { return sold; }
     public void setSold(double sold) { this.sold = sold; }
@@ -22,6 +29,22 @@ public abstract class ContBancar {
     public LocalDate getDataDeschiderii() { return dataDeschiderii; }
 
     public abstract String getTip();
+
+    public abstract String toCsv();
+
+    public static ContBancar fromCsv(String linie) {
+        String[] p = linie.split(";");
+        String tip = p[0];
+        String iban = p[1];
+        double sold = Double.parseDouble(p[2]);
+        String moneda = p[3];
+        LocalDate data = LocalDate.parse(p[4]);
+        if (tip.equals("ContCurent")) {
+            return new ContCurent(iban, sold, moneda, data, Double.parseDouble(p[5]), Double.parseDouble(p[6]));
+        } else {
+            return new ContEconomii(iban, sold, moneda, data, Double.parseDouble(p[7]));
+        }
+    }
 
     @Override
     public String toString() {

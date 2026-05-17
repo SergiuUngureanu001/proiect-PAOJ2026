@@ -20,6 +20,27 @@ public class Card {
         this.ibanCont = ibanCont;
     }
 
+    public Card(String numarCard, LocalDate dataExpirare, String pin, Status status, String ibanCont) {
+        this.numarCard = numarCard;
+        this.dataExpirare = dataExpirare;
+        this.pin = pin;
+        this.status = status;
+        this.ibanCont = ibanCont;
+    }
+
+    public static void setCounter(int nextCounter) {
+        counter = nextCounter;
+    }
+
+    public String toCsv() {
+        return numarCard + ";" + dataExpirare + ";" + pin + ";" + status + ";" + ibanCont;
+    }
+
+    public static Card fromCsv(String linie) {
+        String[] p = linie.split(";");
+        return new Card(p[0], LocalDate.parse(p[1]), p[2], Status.valueOf(p[3]), p[4]);
+    }
+
     public String getNumarCard() { return numarCard; }
     public LocalDate getDataExpirare() { return dataExpirare; }
     public String getPin() { return pin; }

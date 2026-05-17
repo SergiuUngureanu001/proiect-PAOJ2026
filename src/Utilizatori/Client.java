@@ -12,6 +12,22 @@ public class Client extends Utilizator implements Comparable<Client> {
         this.dataInregistrare = dataInregistrare;
     }
 
+    public Client(int id, String nume, String prenume, String cnp, String adresa, String numarTelefon, String dataInregistrare) {
+        super(id, nume, prenume, cnp);
+        this.adresa = adresa;
+        this.numarTelefon = numarTelefon;
+        this.dataInregistrare = dataInregistrare;
+    }
+
+    public String toCsv() {
+        return id + ";" + nume + ";" + prenume + ";" + cnp + ";" + adresa + ";" + numarTelefon + ";" + dataInregistrare;
+    }
+
+    public static Client fromCsv(String linie) {
+        String[] p = linie.split(";");
+        return new Client(Integer.parseInt(p[0]), p[1], p[2], p[3], p[4], p[5], p[6]);
+    }
+
     public String getAdresa() { return adresa; }
     public void setAdresa(String adresa) { this.adresa = adresa; }
     public String getNumarTelefon() { return numarTelefon; }
