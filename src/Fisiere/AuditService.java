@@ -28,7 +28,9 @@ public class AuditService {
     public void logActiune(String numeActiune) {
         try (BufferedWriter writer = new BufferedWriter(
                 new OutputStreamWriter(new FileOutputStream(FILE_PATH, true)))) {
-            writer.write(numeActiune + "," + LocalDateTime.now().format(FORMATTER));
+            writer.write(numeActiune + ","
+                    + LocalDateTime.now().format(FORMATTER) + ","
+                    + Thread.currentThread().getName());
             writer.newLine();
         } catch (IOException e) {
             System.err.println("Eroare scriere audit: " + e.getMessage());

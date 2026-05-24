@@ -1,15 +1,15 @@
 import ConturiBancare.ContBancar;
 import ConturiBancare.ContCurent;
 import ConturiBancare.ContEconomii;
+import Database.DatabaseService;
 import Fisiere.AuditService;
-import Fisiere.CsvService;
 import Operatiuni.Card;
 import Operatiuni.Tranzactie;
 import Utilizatori.Angajat;
 import Utilizatori.Client;
 import Utilizatori.Utilizator;
 
-import java.io.IOException;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.*;
 
@@ -22,25 +22,18 @@ public class BancarService {
     private final HashMap<String, Card> carduri = new HashMap<>();
     private static int ibanCounter = 0;
 
+    private final DatabaseService db;
     private final AuditService audit = AuditService.getInstance();
-    private final CsvService<Client> csvClienti;
-    private final CsvService<Angajat> csvAngajati;
-    private final CsvService<ContBancar> csvConturi;
-    private final CsvService<Card> csvCarduri;
-    private final CsvService<Tranzactie> csvTranzactii;
 
     public BancarService() {
-        csvClienti    = new CsvService<>("data/clienti.csv",    Client::toCsv,    Client::fromCsv);
-        csvAngajati   = new CsvService<>("data/angajati.csv",   Angajat::toCsv,   Angajat::fromCsv);
-        csvConturi    = new CsvService<>("data/conturi.csv",    ContBancar::toCsv, ContBancar::fromCsv);
-        csvCarduri    = new CsvService<>("data/carduri.csv",    Card::toCsv,      Card::fromCsv);
-        csvTranzactii = new CsvService<>("data/tranzactii.csv", Tranzactie::toCsv, Tranzactie::fromCsv);
+        db = new DatabaseService();
+        db.initSchema();
         incarcaDate();
     }
 
     private void incarcaDate() {
         try {
-            List<Client> clientiIncarcati = csvClienti.citesteDinFisier();
+            List<Client> clientiIncarcati = db.incarcaClienti();
             int maxId = -1;
             for (Client c : clientiIncarcati) {
                 clienti.add(c);
@@ -48,74 +41,44 @@ public class BancarService {
                 if (c.getId() > maxId) maxId = c.getId();
             }
 
-            List<Angajat> angajatiIncarcati = csvAngajati.citesteDinFisier();
+            List<Angajat> angajatiIncarcati = db.incarcaAngajati();
             for (Angajat a : angajatiIncarcati) {
                 angajati.add(a);
                 if (a.getId() > maxId) maxId = a.getId();
             }
             Utilizator.setIdGenerator(maxId + 1);
 
-            List<ContBancar> conturiIncarcate = csvConturi.citesteDinFisier();
-            int maxIban = 0;
+            List<ContBancar> conturiIncarcate = db.incarcaConturi();
             for (ContBancar c : conturiIncarcate) {
                 conturi.put(c.getIban(), c);
-                int num = Integer.parseInt(c.getIban().substring(8));
-                if (num > maxIban) maxIban = num;
             }
-            ibanCounter = maxIban;
+            ibanCounter = db.getMaxIbanNum();
 
-            List<Card> carduriIncarcate = csvCarduri.citesteDinFisier();
-            int maxCard = 0;
+            List<Card> carduriIncarcate = db.incarcaCarduri();
             for (Card c : carduriIncarcate) {
                 carduri.put(c.getNumarCard(), c);
-                int num = Integer.parseInt(c.getNumarCard().substring(10));
-                if (num > maxCard) maxCard = num;
             }
-            Card.setCounter(maxCard);
+            Card.setCounter(db.getMaxCardNum());
 
-            List<Tranzactie> tranzactiiIncarcate = csvTranzactii.citesteDinFisier();
-            int maxTrz = -1;
+            List<Tranzactie> tranzactiiIncarcate = db.incarcaTranzactii();
             for (Tranzactie t : tranzactiiIncarcate) {
                 tranzactii.add(t);
-                if (t.getIdTranzactie() > maxTrz) maxTrz = t.getIdTranzactie();
             }
-            Tranzactie.setIdGenerator(maxTrz + 1);
+            Tranzactie.setIdGenerator(db.getMaxTranzactieId() + 1);
 
             int total = clientiIncarcati.size() + angajatiIncarcati.size()
                     + conturiIncarcate.size() + carduriIncarcate.size() + tranzactiiIncarcate.size();
             if (total > 0) {
-                System.out.println("Date incarcate din CSV: " + clientiIncarcati.size() + " clienti, "
-                        + angajatiIncarcati.size() + " angajati, " + conturiIncarcate.size() + " conturi, "
-                        + carduriIncarcate.size() + " carduri, " + tranzactiiIncarcate.size() + " tranzactii.");
+                System.out.println("Date incarcate din baza de date: "
+                        + clientiIncarcati.size() + " clienti, "
+                        + angajatiIncarcati.size() + " angajati, "
+                        + conturiIncarcate.size() + " conturi, "
+                        + carduriIncarcate.size() + " carduri, "
+                        + tranzactiiIncarcate.size() + " tranzactii.");
             }
-        } catch (IOException e) {
-            System.err.println("Eroare la incarcarea datelor: " + e.getMessage());
+        } catch (SQLException e) {
+            System.err.println("Eroare la incarcarea datelor din baza de date: " + e.getMessage());
         }
-    }
-
-    private void salveazaClienti() {
-        try { csvClienti.scrieInFisier(clienti); }
-        catch (IOException e) { System.err.println("Eroare salvare clienti: " + e.getMessage()); }
-    }
-
-    private void salveazaAngajati() {
-        try { csvAngajati.scrieInFisier(angajati); }
-        catch (IOException e) { System.err.println("Eroare salvare angajati: " + e.getMessage()); }
-    }
-
-    private void salveazaConturi() {
-        try { csvConturi.scrieInFisier(conturi.values()); }
-        catch (IOException e) { System.err.println("Eroare salvare conturi: " + e.getMessage()); }
-    }
-
-    private void salveazaCarduri() {
-        try { csvCarduri.scrieInFisier(carduri.values()); }
-        catch (IOException e) { System.err.println("Eroare salvare carduri: " + e.getMessage()); }
-    }
-
-    private void salveazaTranzactii() {
-        try { csvTranzactii.scrieInFisier(tranzactii); }
-        catch (IOException e) { System.err.println("Eroare salvare tranzactii: " + e.getMessage()); }
     }
 
     public int getClientCount() { return clienti.size(); }
@@ -124,7 +87,12 @@ public class BancarService {
     // 0. Inregistrare Angajat
     public void inregistreazaAngajat(Angajat angajat) {
         angajati.add(angajat);
-        salveazaAngajati();
+        try {
+            db.salveazaAngajat(angajat);
+            db.logActiune("inregistrare_angajat");
+        } catch (SQLException e) {
+            System.err.println("Eroare DB: " + e.getMessage());
+        }
         audit.logActiune("inregistrare_angajat");
         System.out.println("Angajat inregistrat: " + angajat);
     }
@@ -139,7 +107,12 @@ public class BancarService {
         }
         clienti.add(client);
         clientiPeId.put(client.getId(), client);
-        salveazaClienti();
+        try {
+            db.salveazaClient(client);
+            db.logActiune("inregistrare_client");
+        } catch (SQLException e) {
+            System.err.println("Eroare DB: " + e.getMessage());
+        }
         audit.logActiune("inregistrare_client");
         System.out.println("Client inregistrat: " + client);
     }
@@ -158,7 +131,12 @@ public class BancarService {
             cont = new ContEconomii(iban, 0, moneda, 3.5);
         }
         conturi.put(iban, cont);
-        salveazaConturi();
+        try {
+            db.salveazaCont(cont);
+            db.logActiune("deschidere_cont");
+        } catch (SQLException e) {
+            System.err.println("Eroare DB: " + e.getMessage());
+        }
         audit.logActiune("deschidere_cont");
         System.out.println("Cont deschis: " + cont);
         return iban;
@@ -170,6 +148,11 @@ public class BancarService {
         if (cont == null) {
             System.out.println("Eroare: Contul " + iban + " nu exista.");
             return -1;
+        }
+        try {
+            db.logActiune("interogare_sold");
+        } catch (SQLException e) {
+            System.err.println("Eroare DB: " + e.getMessage());
         }
         audit.logActiune("interogare_sold");
         System.out.println("Sold " + iban + ": " + String.format("%.2f", cont.getSold()) + " " + cont.getMoneda());
@@ -186,8 +169,13 @@ public class BancarService {
         cont.setSold(cont.getSold() + suma);
         Tranzactie t = new Tranzactie("NUMERAR", iban, suma);
         tranzactii.add(t);
-        salveazaConturi();
-        salveazaTranzactii();
+        try {
+            db.actualizeazaSold(iban, cont.getSold());
+            db.salveazaTranzactie(t);
+            db.logActiune("depunere_numerar");
+        } catch (SQLException e) {
+            System.err.println("Eroare DB: " + e.getMessage());
+        }
         audit.logActiune("depunere_numerar");
         System.out.println("Depunere efectuata: " + t);
     }
@@ -210,8 +198,13 @@ public class BancarService {
         cont.setSold(cont.getSold() - suma);
         Tranzactie t = new Tranzactie(iban, "NUMERAR", suma);
         tranzactii.add(t);
-        salveazaConturi();
-        salveazaTranzactii();
+        try {
+            db.actualizeazaSold(iban, cont.getSold());
+            db.salveazaTranzactie(t);
+            db.logActiune("retragere_numerar");
+        } catch (SQLException e) {
+            System.err.println("Eroare DB: " + e.getMessage());
+        }
         audit.logActiune("retragere_numerar");
         System.out.println("Retragere efectuata: " + t);
     }
@@ -240,8 +233,14 @@ public class BancarService {
         destinatie.setSold(destinatie.getSold() + suma);
         Tranzactie t = new Tranzactie(ibanSursa, ibanDestinatie, suma);
         tranzactii.add(t);
-        salveazaConturi();
-        salveazaTranzactii();
+        try {
+            db.actualizeazaSold(ibanSursa, sursa.getSold());
+            db.actualizeazaSold(ibanDestinatie, destinatie.getSold());
+            db.salveazaTranzactie(t);
+            db.logActiune("transfer_bancar");
+        } catch (SQLException e) {
+            System.err.println("Eroare DB: " + e.getMessage());
+        }
         audit.logActiune("transfer_bancar");
         System.out.println("Transfer efectuat: " + t);
     }
@@ -259,7 +258,12 @@ public class BancarService {
         }
         Card card = new Card(pin, iban);
         carduri.put(card.getNumarCard(), card);
-        salveazaCarduri();
+        try {
+            db.salveazaCard(card);
+            db.logActiune("emitere_card");
+        } catch (SQLException e) {
+            System.err.println("Eroare DB: " + e.getMessage());
+        }
         audit.logActiune("emitere_card");
         System.out.println("Card emis: " + card);
         return card;
@@ -273,7 +277,12 @@ public class BancarService {
             return;
         }
         card.setStatus(Card.Status.BLOCAT);
-        salveazaCarduri();
+        try {
+            db.actualizeazaStatusCard(numarCard, Card.Status.BLOCAT);
+            db.logActiune("blocare_card");
+        } catch (SQLException e) {
+            System.err.println("Eroare DB: " + e.getMessage());
+        }
         audit.logActiune("blocare_card");
         System.out.println("Card blocat: " + card);
     }
@@ -288,14 +297,108 @@ public class BancarService {
                 rezultat.add(t);
             }
         }
+        try {
+            db.logActiune("interogare_istoric_tranzactii");
+        } catch (SQLException e) {
+            System.err.println("Eroare DB: " + e.getMessage());
+        }
         audit.logActiune("interogare_istoric_tranzactii");
         System.out.println("Istoric tranzactii pentru " + iban + " (" + start + " - " + end + "):");
         rezultat.forEach(System.out::println);
         return rezultat;
     }
 
-    // 10. Raport Clienti
+    // 10. Stergere Client
+    public boolean stergeClient(int clientId) {
+        Client client = clientiPeId.get(clientId);
+        if (client == null) {
+            System.out.println("Eroare: Client cu ID " + clientId + " nu exista.");
+            return false;
+        }
+        clienti.remove(client);
+        clientiPeId.remove(clientId);
+        try {
+            db.stergeClient(clientId);
+            db.logActiune("stergere_client");
+        } catch (SQLException e) {
+            System.err.println("Eroare DB: " + e.getMessage());
+            return false;
+        }
+        audit.logActiune("stergere_client");
+        System.out.println("Client sters: " + client);
+        return true;
+    }
+
+    // 11. Stergere Angajat
+    public boolean stergeAngajat(int angajatId) {
+        Angajat gasit = null;
+        for (Angajat a : angajati) {
+            if (a.getId() == angajatId) { gasit = a; break; }
+        }
+        if (gasit == null) {
+            System.out.println("Eroare: Angajat cu ID " + angajatId + " nu exista.");
+            return false;
+        }
+        angajati.remove(gasit);
+        try {
+            db.stergeAngajat(angajatId);
+            db.logActiune("stergere_angajat");
+        } catch (SQLException e) {
+            System.err.println("Eroare DB: " + e.getMessage());
+            return false;
+        }
+        audit.logActiune("stergere_angajat");
+        System.out.println("Angajat sters: " + gasit);
+        return true;
+    }
+
+    // 12. Inchidere Cont (sterge si cardurile asociate)
+    public boolean inchideCont(String iban) {
+        ContBancar cont = conturi.get(iban);
+        if (cont == null) {
+            System.out.println("Eroare: Contul " + iban + " nu exista.");
+            return false;
+        }
+        carduri.values().removeIf(c -> c.getIbanCont().equals(iban));
+        conturi.remove(iban);
+        try {
+            db.stergeCont(iban);
+            db.logActiune("inchidere_cont");
+        } catch (SQLException e) {
+            System.err.println("Eroare DB: " + e.getMessage());
+            return false;
+        }
+        audit.logActiune("inchidere_cont");
+        System.out.println("Cont inchis: " + iban);
+        return true;
+    }
+
+    // 13. Stergere Card
+    public boolean stergeCard(String numarCard) {
+        Card card = carduri.remove(numarCard);
+        if (card == null) {
+            System.out.println("Eroare: Cardul " + numarCard + " nu exista.");
+            return false;
+        }
+        try {
+            db.stergeCard(numarCard);
+            db.logActiune("stergere_card");
+        } catch (SQLException e) {
+            System.err.println("Eroare DB: " + e.getMessage());
+            return false;
+        }
+        audit.logActiune("stergere_card");
+        System.out.println("Card sters: " + card);
+        return true;
+    }
+
+    // 14. Raport Clienti
     public void raportClienti() {
+        try {
+            db.logActiune("raport_clienti");
+        } catch (SQLException e) {
+            System.err.println("Eroare DB: " + e.getMessage());
+        }
         audit.logActiune("raport_clienti");
         System.out.println("=== Raport Clienti (ordine alfabetica) ===");
         clienti.forEach(System.out::println);
