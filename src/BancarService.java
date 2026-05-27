@@ -12,6 +12,7 @@ import Utilizatori.Utilizator;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.stream.Collectors;
 
 public class BancarService {
     private final TreeSet<Client> clienti = new TreeSet<>();
@@ -130,6 +131,7 @@ public class BancarService {
         } else {
             cont = new ContEconomii(iban, 0, moneda, 3.5);
         }
+        cont.setClientId(clientId);
         conturi.put(iban, cont);
         try {
             db.salveazaCont(cont);
@@ -402,6 +404,48 @@ public class BancarService {
         audit.logActiune("raport_clienti");
         System.out.println("=== Raport Clienti (ordine alfabetica) ===");
         clienti.forEach(System.out::println);
+    }
+
+    // ---- Statistici ----
+
+    // Returneaza toate conturile sortate după data deschiderii
+    public List<ContBancar> conturiSortateDupaData(boolean ascending) {
+        List<ContBancar> lista = new ArrayList<>(conturi.values());
+        Comparator<ContBancar> cmp = Comparator.comparing(ContBancar::getDataDeschiderii);
+        lista.sort(ascending ? cmp : cmp.reversed());
+        audit.logActiune("statistici_sortare_data");
+        return lista;
+    }
+
+    // Returneaza toate conturile sortate după sold
+    public List<ContBancar> conturiSortateDupaSold(boolean ascending) {
+        List<ContBancar> lista = new ArrayList<>(conturi.values());
+        Comparator<ContBancar> cmp = Comparator.comparingDouble(ContBancar::getSold);
+        lista.sort(ascending ? cmp : cmp.reversed());
+        audit.logActiune("statistici_sortare_sold");
+        return lista;
+    }
+
+    // Returneaza suma totala a soldurilor pentru fiecare client (client_id -> total).
+    public Map<Client, Double> soldTotalPerClient() {
+        Map<Client, Double> rezultat = new LinkedHashMap<>();
+        for (Client client : clienti) {
+            double total = conturi.values().stream()
+                    .filter(c -> c.getClientId() == client.getId())
+                    .mapToDouble(ContBancar::getSold)
+                    .sum();
+            rezultat.put(client, total);
+        }
+        audit.logActiune("statistici_sold_total_per_client");
+        return rezultat;
+    }
+
+    // Returneaza clientul cu cel mai mare sold total cumulat din toate conturile
+    public Map.Entry<Client, Double> celMaiBogatClient() {
+        audit.logActiune("statistici_cel_mai_bogat_client");
+        return soldTotalPerClient().entrySet().stream()
+                .max(Map.Entry.comparingByValue())
+                .orElse(null);
     }
 
     private String genereazaIBAN() {

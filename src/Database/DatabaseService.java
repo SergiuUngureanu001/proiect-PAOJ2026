@@ -24,7 +24,7 @@ public class DatabaseService {
         String[] ddls = {
             "CREATE TABLE IF NOT EXISTS clienti (id INT PRIMARY KEY, nume VARCHAR(100), prenume VARCHAR(100), cnp VARCHAR(13) UNIQUE, adresa VARCHAR(255), numar_telefon VARCHAR(20), data_inregistrare DATE)",
             "CREATE TABLE IF NOT EXISTS angajati (id INT PRIMARY KEY, nume VARCHAR(100), prenume VARCHAR(100), cnp VARCHAR(13) UNIQUE, functie VARCHAR(100), sucursala VARCHAR(100))",
-            "CREATE TABLE IF NOT EXISTS conturi (iban VARCHAR(34) PRIMARY KEY, tip VARCHAR(20), sold DOUBLE DEFAULT 0, moneda VARCHAR(10), data_deschiderii DATE, taxa_administrare DOUBLE DEFAULT 0, limita_overdraft DOUBLE DEFAULT 0, rata_dobanzii DOUBLE DEFAULT 0)",
+            "CREATE TABLE IF NOT EXISTS conturi (iban VARCHAR(34) PRIMARY KEY, tip VARCHAR(20), sold DOUBLE DEFAULT 0, moneda VARCHAR(10), data_deschiderii DATE, taxa_administrare DOUBLE DEFAULT 0, limita_overdraft DOUBLE DEFAULT 0, rata_dobanzii DOUBLE DEFAULT 0, client_id INT DEFAULT -1)",
             "CREATE TABLE IF NOT EXISTS carduri (numar_card VARCHAR(20) PRIMARY KEY, data_expirare DATE, pin VARCHAR(10), status VARCHAR(10), iban_cont VARCHAR(34), FOREIGN KEY (iban_cont) REFERENCES conturi(iban))",
             "CREATE TABLE IF NOT EXISTS tranzactii (id_tranzactie INT PRIMARY KEY, iban_sursa VARCHAR(34), iban_destinatie VARCHAR(34), suma DOUBLE, data DATE)",
             "CREATE TABLE IF NOT EXISTS audit (id INT AUTO_INCREMENT PRIMARY KEY, nume_actiune VARCHAR(100), timestamp DATETIME)"
@@ -36,6 +36,10 @@ public class DatabaseService {
         } catch (SQLException e) {
             System.err.println("Eroare initializare schema: " + e.getMessage());
         }
+        // migrare: adauga client_id daca nu exista deja in tabelul conturi
+        try (Statement stmt = getConn().createStatement()) {
+            stmt.execute("ALTER TABLE conturi ADD COLUMN client_id INT DEFAULT -1");
+        } catch (SQLException ignored) {}
     }
 
     // -------------------------------------------------------------------------
@@ -135,9 +139,9 @@ public class DatabaseService {
     // -------------------------------------------------------------------------
 
     public void salveazaCont(ContBancar cont) throws SQLException {
-        String sql = "INSERT INTO conturi (iban, tip, sold, moneda, data_deschiderii, taxa_administrare, limita_overdraft, rata_dobanzii) " +
-                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?) " +
-                     "ON DUPLICATE KEY UPDATE sold=VALUES(sold)";
+        String sql = "INSERT INTO conturi (iban, tip, sold, moneda, data_deschiderii, taxa_administrare, limita_overdraft, rata_dobanzii, client_id) " +
+                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+                     "ON DUPLICATE KEY UPDATE sold=VALUES(sold), client_id=VALUES(client_id)";
         try (PreparedStatement ps = getConn().prepareStatement(sql)) {
             ps.setString(1, cont.getIban());
             ps.setString(2, cont.getTip());
@@ -153,6 +157,7 @@ public class DatabaseService {
                 ps.setDouble(7, 0);
                 ps.setDouble(8, ce.getRataDobanzii());
             }
+            ps.setInt(9, cont.getClientId());
             ps.executeUpdate();
         }
     }
@@ -202,14 +207,17 @@ public class DatabaseService {
                 double sold  = rs.getDouble("sold");
                 String moneda = rs.getString("moneda");
                 LocalDate data = rs.getDate("data_deschiderii").toLocalDate();
+                ContBancar cont;
                 if ("ContCurent".equals(tip)) {
-                    lista.add(new ContCurent(iban, sold, moneda, data,
+                    cont = new ContCurent(iban, sold, moneda, data,
                         rs.getDouble("taxa_administrare"),
-                        rs.getDouble("limita_overdraft")));
+                        rs.getDouble("limita_overdraft"));
                 } else {
-                    lista.add(new ContEconomii(iban, sold, moneda, data,
-                        rs.getDouble("rata_dobanzii")));
+                    cont = new ContEconomii(iban, sold, moneda, data,
+                        rs.getDouble("rata_dobanzii"));
                 }
+                cont.setClientId(rs.getInt("client_id"));
+                lista.add(cont);
             }
         }
         return lista;

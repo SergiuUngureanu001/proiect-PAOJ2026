@@ -44,7 +44,7 @@ public class CsvService<T> {
                 }
             }
         } catch (FileNotFoundException e) {
-            // fisierul nu exista inca, returnam lista goala
+            System.out.println("Fisierul nu exista sau nu este accesibil");
         }
         return rezultat;
     }

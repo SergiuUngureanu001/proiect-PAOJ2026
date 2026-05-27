@@ -7,6 +7,7 @@ public abstract class ContBancar {
     protected double sold;
     protected String moneda;
     protected final LocalDate dataDeschiderii;
+    protected int clientId = -1;
 
     public ContBancar(String iban, double sold, String moneda) {
         this.iban = iban;
@@ -27,6 +28,8 @@ public abstract class ContBancar {
     public void setSold(double sold) { this.sold = sold; }
     public String getMoneda() { return moneda; }
     public LocalDate getDataDeschiderii() { return dataDeschiderii; }
+    public int getClientId() { return clientId; }
+    public void setClientId(int clientId) { this.clientId = clientId; }
 
     public abstract String getTip();
 

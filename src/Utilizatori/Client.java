@@ -35,6 +35,18 @@ public class Client extends Utilizator implements Comparable<Client> {
     public String getDataInregistrare() { return dataInregistrare; }
 
     @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof Client other)) return false;
+        return this.id == other.id;
+    }
+
+    @Override
+    public int hashCode() {
+        return Integer.hashCode(id);
+    }
+
+    @Override
     public int compareTo(Client other) {
         int cmp = this.nume.compareToIgnoreCase(other.nume);
         if (cmp != 0) return cmp;

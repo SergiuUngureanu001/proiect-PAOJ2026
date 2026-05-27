@@ -1,3 +1,4 @@
+import ConturiBancare.ContBancar;
 import Utilizatori.Client;
 
 import javax.swing.*;
@@ -5,6 +6,8 @@ import java.awt.*;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
 
 public class MainGui {
     private static BancarService service;
@@ -31,6 +34,8 @@ public class MainGui {
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Clienti", clientiTab());
         tabs.addTab("Operatiuni Conturi", conturiTab());
+        tabs.addTab("Carduri", carduriTab());
+        tabs.addTab("Statistici Sistem Bancar", statistici());
 
         frame.add(tabs, BorderLayout.CENTER);
         frame.add(new JScrollPane(log), BorderLayout.SOUTH);
@@ -45,15 +50,15 @@ public class MainGui {
         JTextField tfAdresa = new JTextField(20);
         JTextField tfTel = new JTextField(10);
 
-        JPanel p = new JPanel(new GridBagLayout());
+        JPanel form = new JPanel(new GridBagLayout());
         GridBagConstraints g = new GridBagConstraints();
         g.insets = new Insets(4, 6, 4, 6);
         g.anchor = GridBagConstraints.WEST;
-        addRow(p, g, 0, "Nume:", tfNume);
-        addRow(p, g, 1, "Prenume:", tfPrenume);
-        addRow(p, g, 2, "CNP:", tfCnp);
-        addRow(p, g, 3, "Adresa:", tfAdresa);
-        addRow(p, g, 4, "Telefon:", tfTel);
+        addRow(form, g, 0, "Nume:", tfNume);
+        addRow(form, g, 1, "Prenume:", tfPrenume);
+        addRow(form, g, 2, "CNP:", tfCnp);
+        addRow(form, g, 3, "Adresa:", tfAdresa);
+        addRow(form, g, 4, "Telefon:", tfTel);
 
         JButton btnAdd = new JButton("Inregistrare Client");
         JButton btnList = new JButton("Raport Clienti");
@@ -61,18 +66,43 @@ public class MainGui {
         btns.add(btnAdd);
         btns.add(btnList);
         g.gridx = 0; g.gridy = 5; g.gridwidth = 2;
-        p.add(btns, g);
+        form.add(btns, g);
 
         btnAdd.addActionListener(e -> {
+            String nume = tfNume.getText().trim();
+            String prenume = tfPrenume.getText().trim();
+            String cnp = tfCnp.getText().trim();
+            if (nume.isEmpty() || prenume.isEmpty() || cnp.isEmpty()) {
+                msg("Nume, Prenume si CNP sunt obligatorii.");
+                return;
+            }
             service.registreazaClient(new Client(
-                    tfNume.getText().trim(), tfPrenume.getText().trim(),
-                    tfCnp.getText().trim(), tfAdresa.getText().trim(),
-                    tfTel.getText().trim(), LocalDate.now().toString()));
+                    nume, prenume, cnp,
+                    tfAdresa.getText().trim(), tfTel.getText().trim(),
+                    LocalDate.now().toString()));
             tfNume.setText(""); tfPrenume.setText(""); tfCnp.setText("");
             tfAdresa.setText(""); tfTel.setText("");
         });
         btnList.addActionListener(e -> service.raportClienti());
 
+        JPanel outer = new JPanel(new BorderLayout());
+        outer.add(form, BorderLayout.CENTER);
+        outer.add(sectiuneStergereClient(), BorderLayout.SOUTH);
+        return outer;
+    }
+
+    private static JPanel sectiuneStergereClient() {
+        JTextField tfId = new JTextField(5);
+        JButton btn = new JButton("Sterge Client");
+        JPanel p = sectiune("Sterge Client");
+        p.add(new JLabel("Client ID:")); p.add(tfId);
+        p.add(btn);
+        btn.addActionListener(e -> {
+            try {
+                service.stergeClient(Integer.parseInt(tfId.getText().trim()));
+                tfId.setText("");
+            } catch (NumberFormatException ex) { msg("ID invalid"); }
+        });
         return p;
     }
 
@@ -86,8 +116,23 @@ public class MainGui {
                 (iban, suma) -> service.retrageNumerar(iban, suma)));
         p.add(sectiuneTransfer());
         p.add(sectiuneSold());
+        p.add(sectiuneInchidereCont());
         return p;
     }
+
+    private static JPanel sectiuneInchidereCont() {
+        JTextField tfIban = new JTextField(20);
+        JButton btn = new JButton("Inchide Cont");
+        JPanel p = sectiune("Inchide Cont");
+        p.add(new JLabel("IBAN:")); p.add(tfIban);
+        p.add(btn);
+        btn.addActionListener(e -> {
+            service.inchideCont(tfIban.getText().trim());
+            tfIban.setText("");
+        });
+        return p;
+    }
+
 
     private static JPanel sectiuneDeschidereCont() {
         JTextField tfId = new JTextField(5);
@@ -151,6 +196,127 @@ public class MainGui {
         return p;
     }
 
+    // ---------- Ecran 3: Carduri ----------
+    private static JPanel carduriTab() {
+        JPanel p = new JPanel(new GridLayout(0, 1, 5, 5));
+        p.add(sectiuneEmitereCard());
+        p.add(sectiuneNumarCard("Blocare Card", "Blocheaza", numar -> service.blocheazaCard(numar)));
+        p.add(sectiuneNumarCard("Sterge Card", "Sterge", numar -> service.stergeCard(numar)));
+        return p;
+    }
+
+    private static JPanel sectiuneEmitereCard() {
+        JTextField tfIban = new JTextField(20);
+        JTextField tfPin = new JTextField(4);
+        JButton btn = new JButton("Emite Card");
+        JPanel p = sectiune("Emitere Card");
+        p.add(new JLabel("IBAN:")); p.add(tfIban);
+        p.add(new JLabel("PIN:")); p.add(tfPin);
+        p.add(btn);
+        btn.addActionListener(e -> {
+            service.emiteCard(tfIban.getText().trim(), tfPin.getText().trim());
+            tfIban.setText(""); tfPin.setText("");
+        });
+        return p;
+    }
+
+    private static JPanel sectiuneNumarCard(String titlu, String labelBtn, NumarCardAction action) {
+        JTextField tfNumar = new JTextField(16);
+        JButton btn = new JButton(labelBtn);
+        JPanel p = sectiune(titlu);
+        p.add(new JLabel("Numar card:")); p.add(tfNumar);
+        p.add(btn);
+        btn.addActionListener(e -> {
+            action.run(tfNumar.getText().trim());
+            tfNumar.setText("");
+        });
+        return p;
+    }
+
+    private static JPanel statistici() {
+        JPanel p = new JPanel(new GridLayout(0, 1, 5, 5));
+        p.add(sectiuneSortareConturiData());
+        p.add(sectiuneSortareConturiSold());
+        p.add(sectiuneSoldTotalPerClient());
+        p.add(sectiuneCelMaiBogatClient());
+        return p;
+    }
+
+    private static JPanel sectiuneSortareConturiData() {
+        JComboBox<String> cbOrdine = new JComboBox<>(new String[]{"Crescator", "Descrescator"});
+        JButton btn = new JButton("Sorteaza");
+        JPanel p = sectiune("Sortare Conturi dupa Data Deschiderii");
+        p.add(new JLabel("Ordine:"));
+        p.add(cbOrdine);
+        p.add(btn);
+        btn.addActionListener(e -> {
+            boolean asc = cbOrdine.getSelectedIndex() == 0;
+            List<ContBancar> lista = service.conturiSortateDupaData(asc);
+            System.out.println("=== Conturi sortate dupa data deschiderii (" + (asc ? "crescator" : "descrescator") + ") ===");
+            if (lista.isEmpty()) {
+                System.out.println("  Nu exista conturi inregistrate.");
+            } else {
+                lista.forEach(System.out::println);
+            }
+        });
+        return p;
+    }
+
+    private static JPanel sectiuneSortareConturiSold() {
+        JComboBox<String> cbOrdine = new JComboBox<>(new String[]{"Crescator", "Descrescator"});
+        JButton btn = new JButton("Sorteaza");
+        JPanel p = sectiune("Sortare Conturi dupa Sold");
+        p.add(new JLabel("Ordine:"));
+        p.add(cbOrdine);
+        p.add(btn);
+        btn.addActionListener(e -> {
+            boolean asc = cbOrdine.getSelectedIndex() == 0;
+            List<ContBancar> lista = service.conturiSortateDupaSold(asc);
+            System.out.println("=== Conturi sortate dupa sold (" + (asc ? "crescator" : "descrescator") + ") ===");
+            if (lista.isEmpty()) {
+                System.out.println("  Nu exista conturi inregistrate.");
+            } else {
+                lista.forEach(System.out::println);
+            }
+        });
+        return p;
+    }
+
+    private static JPanel sectiuneSoldTotalPerClient() {
+        JButton btn = new JButton("Calculeaza");
+        JPanel p = sectiune("Sold Total Cumulat per Client");
+        p.add(btn);
+        btn.addActionListener(e -> {
+            Map<Client, Double> solduri = service.soldTotalPerClient();
+            System.out.println("=== Sold total per client ===");
+            if (solduri.isEmpty()) {
+                System.out.println("  Nu exista clienti inregistrati.");
+            } else {
+                solduri.forEach((client, total) ->
+                    System.out.printf("  %s %s (ID=%d) -> Total: %.2f%n",
+                        client.getNume(), client.getPrenume(), client.getId(), total));
+            }
+        });
+        return p;
+    }
+
+    private static JPanel sectiuneCelMaiBogatClient() {
+        JButton btn = new JButton("Gaseste Cel Mai Bogat Client");
+        JPanel p = sectiune("Cel Mai Bogat Client");
+        p.add(btn);
+        btn.addActionListener(e -> {
+            Map.Entry<Client, Double> castigator = service.celMaiBogatClient();
+            if (castigator == null) {
+                System.out.println("Nu exista clienti cu conturi inregistrate.");
+            } else {
+                Client c = castigator.getKey();
+                System.out.printf("=== Cel mai bogat client ===%n  %s %s (ID=%d, CNP=%s) | Sold total: %.2f%n",
+                    c.getNume(), c.getPrenume(), c.getId(), c.getCnp(), castigator.getValue());
+            }
+        });
+        return p;
+    }
+
     // ---------- helpers ----------
     private static JPanel sectiune(String titlu) {
         JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT));
@@ -186,5 +352,10 @@ public class MainGui {
     @FunctionalInterface
     private interface IbanSumaAction {
         void run(String iban, double suma);
+    }
+
+    @FunctionalInterface
+    private interface NumarCardAction {
+        void run(String numarCard);
     }
 }
